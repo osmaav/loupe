@@ -1257,6 +1257,45 @@ int main(int argc, char **argv)
         (void)old;
         old_lineup();
     }
+    {   /* MALLET voice steal: a 9th note onto a full 8-voice pool must reuse one voice (not add a 9th),
+         * stay bounded, and the engine must still end in silence. The stolen voice of another note is
+         * reset (mallet.inc): no kept amplitude / struck attack / old phase at a new frequency. */
+        int T = 0, k, b;
+        int16_t buf[2 * LP_BLOCK];
+        long i;
+        int pk = 0;
+        for (k = 0; k < LP_NTRK; k++) { synth_all_off(k); synth_set_mute_live(k, k != T); }
+        synth_set_engine(T, ENG_MALLET);
+        synth_load_preset(T, 4);                 /* KALIMBA */
+        fx_dry(1);                               /* the engine dry: no reverb/delay tail */
+        run_ms(20);
+        for (k = 0; k < 8; k++) synth_note(T, 60 + k * 2, 110, 1);   /* 8-note chord, held */
+        run_ms(300);
+        CHECK(synth_voices(T) == 8, "mallet steal: 8 voices before the steal");
+        synth_note(T, 84, 100, 1);               /* 9th: steals a ringing voice */
+        for (b = 0; b < 16; b++) {
+            synth_render(buf, LP_BLOCK);
+            for (i = 0; i < LP_BLOCK; i++) {
+                int a = abs(buf[i * 2]);
+                if (a > pk) pk = a;
+            }
+        }
+        CHECK(synth_voices(T) == 8, "mallet steal: the pool stays at 8 (a voice reused, not added)");
+        CHECK(pk < 32767, "mallet steal: the output stays bounded (no overflow on the steal)");
+        synth_all_off(T);
+        run_ms(3000);                            /* the damp + the modes' death */
+        {
+            double e = 0;
+            for (b = 0; b < 8; b++) {
+                synth_render(buf, LP_BLOCK);
+                for (i = 0; i < LP_BLOCK; i++) e += (double)buf[i * 2] * buf[i * 2];
+            }
+            CHECK(sqrt(e / (8.0 * LP_BLOCK)) < 2.0, "mallet steal: the tail ends in silence");
+        }
+        fx_dry(0);
+        for (k = 0; k < LP_NTRK; k++) synth_set_mute_live(k, 0);
+        run_ms(60);
+    }
 
     /* 1. record a one-bar drum loop from stop: count-in, kicks on 1 and 3, snares on 2 and 4 */
     loupe_pad(0, 100, 1);                        /* track 1 already selected: its pad records */
