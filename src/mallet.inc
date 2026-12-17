@@ -159,7 +159,8 @@ static void mallet_note(int p, int note, int vel, int on)
         }
     }
     v = &mp->v[best];
-    if (!v->live) {
+    if (!v->live || v->note != (uint8_t)note) {   /* a stolen voice of ANOTHER note starts fresh: the old amplitude (max-keep), the struck attack and the old phase at a new frequency otherwise step the quiet tail */
+         
         lp_memset(v, 0, sizeof *v);
         for (k = 0; k < ML_NM; k++)
             v->ph[k] = noise32(&mp->nz) >> 2;    /* (the modes not in step: a softer start) */
